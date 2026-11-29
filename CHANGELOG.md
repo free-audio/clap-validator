@@ -18,6 +18,10 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Emit a `ParamsClear` callback event from `clap_host_params::clear()`.
 
+### Fixed
+
+- Emit a `PresetLoadLoaded` callback event from `clap_host_preset_load::loaded()`.
+
 ## [0.4.1] - 2026-07-19
 
 ### Added
