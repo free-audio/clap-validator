@@ -17,11 +17,15 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - Emit a `ParamsClear` callback event from `clap_host_params::clear()`.
-
-### Fixed
-
 - Emit a `PresetLoadLoaded` callback event from `clap_host_preset_load::loaded()`.
-
+- Fixed inverted .CLAP extension check when scanning for plugins.
+- Fixed child processes leaking on test/fuzz timeout.
+- Fixed errorneous main process panic on `exit(0)`.
+- Fix divide by zero in `param-conversions`.
+- Remove `hidden` check when generating parameter automation events.
+- Fixed deadlock in preset discovery metadata receiver.
+- Fixed errorneous `param-set-events` test fail if no parameter actually got changes due to randomness.
+  
 ## [0.4.1] - 2026-07-19
 
 ### Added
