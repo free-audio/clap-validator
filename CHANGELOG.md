@@ -25,6 +25,7 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 - Remove `hidden` check when generating parameter automation events.
 - Fixed deadlock in preset discovery metadata receiver.
 - Fixed errorneous `param-set-events` test fail if no parameter actually got changes due to randomness.
+- Fixed preset discovery tests rejecting valid absolute paths on Windows.
   
 ## [0.4.1] - 2026-07-19
 
