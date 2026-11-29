@@ -14,6 +14,10 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 - Treat `CLAP_PARAM_IS_ENUM` without `CLAP_PARAM_IS_STEPPED` as an error.
 - Recognize top-side surround channels `CLAP_SURROUND_TSL` / `CLAP_SURROUND_TSR` when recording channel maps.
 
+### Fixed
+
+- Emit a `ParamsClear` callback event from `clap_host_params::clear()`.
+
 ## [0.4.1] - 2026-07-19
 
 ### Added
