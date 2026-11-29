@@ -11,11 +11,24 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - Update `clap-sys` to v0.6.0 (CLAP 1.2.10).
+- Treat `CLAP_PARAM_IS_ENUM` without `CLAP_PARAM_IS_STEPPED` as an error.
+- Recognize top-side surround channels `CLAP_SURROUND_TSL` / `CLAP_SURROUND_TSR` when recording channel maps.
 
 ### Fixed
 
 - Fill `bar_start` and `bar_number` on `clap_event_transport`.
 
+- Emit a `ParamsClear` callback event from `clap_host_params::clear()`.
+- Emit a `PresetLoadLoaded` callback event from `clap_host_preset_load::loaded()`.
+- Fixed inverted .CLAP extension check when scanning for plugins.
+- Fixed child processes leaking on test/fuzz timeout.
+- Fixed errorneous main process panic on `exit(0)`.
+- Fix divide by zero in `param-conversions`.
+- Remove `hidden` check when generating parameter automation events.
+- Fixed deadlock in preset discovery metadata receiver.
+- Fixed errorneous `param-set-events` test fail if no parameter actually got changes due to randomness.
+- Fixed preset discovery tests rejecting valid absolute paths on Windows.
+  
 ## [0.4.1] - 2026-07-19
 
 ### Added
