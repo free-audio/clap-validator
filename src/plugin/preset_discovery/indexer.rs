@@ -175,8 +175,8 @@ impl LocationValue {
                     .context("Error parsing the location string for a file location")?
                     .unwrap_or_default();
 
-                if !path_str.starts_with('/') {
-                    anyhow::bail!("'{path_str}' should be an absolute path, i.e. '/{path_str}'.");
+                if !PathBuf::from(&path_str).is_absolute() {
+                    anyhow::bail!("'{path_str}' should be an absolute path.");
                 }
 
                 Ok(LocationValue::File(CString::new(path_str).unwrap()))
