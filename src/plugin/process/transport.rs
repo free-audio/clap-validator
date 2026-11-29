@@ -32,6 +32,12 @@ pub struct TransportState {
 
     /// Current position in seconds. Sets [`CLAP_TRANSPORT_HAS_SECONDS_TIMELINE`] flag.
     pub position_seconds: Option<f64>,
+
+    /// Start of the current bar in beats. Advanced incrementally with [`Self::advance`].
+    bar_start: f64,
+
+    /// Current bar number. The bar at song position 0 is 0.
+    bar_number: i32,
 }
 
 impl TransportState {
@@ -50,6 +56,8 @@ impl TransportState {
             time_signature: Some((4, 4)),
             position_beats: Some(0.0),
             position_seconds: Some(0.0),
+            bar_start: 0.0,
+            bar_number: 0,
         }
     }
 
@@ -77,10 +85,14 @@ impl TransportState {
                 *position_beats += (samples as f64 * (tempo_end + tempo_start) / 60.0 * 0.5) / sample_rate;
             }
         }
+
+        self.sync_bars();
     }
 
     /// Convert the transport state to a CLAP transport event.
-    pub fn as_clap_transport(&self, offset: u32) -> clap_event_transport {
+    pub fn as_clap_transport(&mut self, offset: u32) -> clap_event_transport {
+        self.sync_bars();
+
         let mut flags = 0;
         flags |= self.is_playing as u32 * CLAP_TRANSPORT_IS_PLAYING;
         flags |= self.is_recording as u32 * CLAP_TRANSPORT_IS_RECORDING;
@@ -128,17 +140,40 @@ impl TransportState {
     }
 
     // CLAP beat time is quarter notes, so bar length is tsig_num * 4 / tsig_denom.
-    fn bar_info(&self) -> Option<(f64, i32)> {
-        let position_beats = self.position_beats?;
+    fn beats_per_bar(&self) -> Option<f64> {
         let (tsig_num, tsig_denom) = self.time_signature?;
         if tsig_num == 0 || tsig_denom == 0 {
             return None;
         }
+        Some(tsig_num as f64 * 4.0 / tsig_denom as f64)
+    }
 
-        let beats_per_bar = tsig_num as f64 * 4.0 / tsig_denom as f64;
-        let bar_number = (position_beats / beats_per_bar).floor() as i32;
-        let bar_start = bar_number as f64 * beats_per_bar;
-        Some((bar_start, bar_number))
+    fn bar_info(&self) -> Option<(f64, i32)> {
+        self.position_beats?;
+        self.beats_per_bar()?;
+        Some((self.bar_start, self.bar_number))
+    }
+
+    fn sync_bars(&mut self) {
+        let Some(position_beats) = self.position_beats else {
+            return;
+        };
+        let Some(beats_per_bar) = self.beats_per_bar() else {
+            return;
+        };
+
+        // shortcut: no signature history, so a seek before bar_start is computed from beat 0 with the current signature
+        if position_beats < self.bar_start {
+            let bar_number = (position_beats / beats_per_bar).floor() as i32;
+            self.bar_number = bar_number;
+            self.bar_start = bar_number as f64 * beats_per_bar;
+            return;
+        }
+
+        while position_beats >= self.bar_start + beats_per_bar {
+            self.bar_start += beats_per_bar;
+            self.bar_number += 1;
+        }
     }
 }
 
@@ -250,22 +285,22 @@ impl Recordable for clap_event_transport {
 mod tests {
     use super::*;
 
-    fn bar_from(state: &TransportState) -> (f64, i32) {
+    fn bar_from(state: &mut TransportState) -> (f64, i32) {
         let event = state.as_clap_transport(0);
         (event.bar_start as f64 / CLAP_BEATTIME_FACTOR as f64, event.bar_number)
     }
 
     #[test]
     fn bar_at_song_start() {
-        let state = TransportState::dummy();
-        assert_eq!(bar_from(&state), (0.0, 0));
+        let mut state = TransportState::dummy();
+        assert_eq!(bar_from(&mut state), (0.0, 0));
     }
 
     #[test]
     fn bar_in_4_4_at_eight_quarters() {
         let mut state = TransportState::dummy();
         state.position_beats = Some(8.0);
-        assert_eq!(bar_from(&state), (8.0, 2));
+        assert_eq!(bar_from(&mut state), (8.0, 2));
     }
 
     #[test]
@@ -273,6 +308,19 @@ mod tests {
         let mut state = TransportState::dummy();
         state.time_signature = Some((6, 8));
         state.position_beats = Some(4.0);
-        assert_eq!(bar_from(&state), (3.0, 1));
+        assert_eq!(bar_from(&mut state), (3.0, 1));
+    }
+
+    #[test]
+    fn bar_does_not_jump_when_time_signature_changes() {
+        let mut state = TransportState::dummy();
+        state.position_beats = Some(16.0);
+        assert_eq!(bar_from(&mut state), (16.0, 4));
+
+        state.time_signature = Some((3, 4));
+        assert_eq!(bar_from(&mut state), (16.0, 4));
+
+        state.position_beats = Some(19.0);
+        assert_eq!(bar_from(&mut state), (19.0, 5));
     }
 }

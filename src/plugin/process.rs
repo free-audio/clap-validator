@@ -129,8 +129,8 @@ impl<'a> ProcessScope<'a> {
         let original_buffers = self.buffer[..].to_owned();
 
         // run processing
+        let transport = self.transport.as_clap_transport(0);
         let status = self.buffer.process(|inputs, outputs| {
-            let transport = self.transport.as_clap_transport(0);
             self.plugin.process(ProcessInfo {
                 frames_count: block_size,
                 steady_time: self.transport.sample_pos,
