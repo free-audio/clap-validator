@@ -1044,6 +1044,13 @@ impl TransportFuzzer {
                 transport.position_beats = None;
             } else {
                 transport.position_beats = Some(prng.random_range(0.0..=240.0));
+
+                // seek bar assuming constant time signature
+                if let Some((tsig_num, tsig_denon)) = transport.time_signature {
+                    let beats_per_bar = tsig_num as f64 * 4.0 / tsig_denon as f64;
+                    transport.bar_number = transport.position_beats.unwrap_or(0.0) / beats_per_bar;
+                    transport.bar_start = transport.bar_number.floor() * beats_per_bar;
+                }
             }
 
             if prng.random_bool(0.5) {
