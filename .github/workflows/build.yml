@@ -62,9 +62,12 @@ jobs:
           export MACOSX_DEPLOYMENT_TARGET=10.13
           cargo build --release --target="${{ matrix.cross-target }}"
 
+      # --tags includes lightweight version tags. Without it, git describe
+      # only considers annotated tags, so a 0.4.1 release was packaged as
+      # 0.3.2-* inner tarballs (#39).
       - name: Determine the build archive name
         run: |
-          echo "ARCHIVE_NAME=clap-validator-$(git describe --always)-${{ matrix.name }}" >> "$GITHUB_ENV"
+          echo "ARCHIVE_NAME=clap-validator-$(git describe --tags --always)-${{ matrix.name }}" >> "$GITHUB_ENV"
 
       # GitHub _very helpfully_ strips out the executable bit. Thanks GitHub, very cool.
       - name: Create tarball
@@ -75,7 +78,7 @@ jobs:
         if: startsWith(matrix.os, 'macos') && matrix.cross-target
         run: |
           tar -C target/${{ matrix.cross-target }}/release -caf "$ARCHIVE_NAME.tar.gz" clap-validator
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: "!startsWith(matrix.os, 'windows')"
         with:
           name: ${{ env.ARCHIVE_NAME }}
@@ -83,7 +86,7 @@ jobs:
 
       # On Windows we can just upload the .exe file directly since Windows
       # doesn't have an executable bit
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: startsWith(matrix.os, 'windows')
         with:
           name: ${{ env.ARCHIVE_NAME }}
@@ -94,26 +97,26 @@ jobs:
     runs-on: macos-15
     needs: package
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Fetch all git history
         run: git fetch --force --prune --tags --unshallow
 
       - name: Determine the previously build archive names
         run: |
-          echo "X86_64_ARCHIVE_NAME=clap-validator-$(git describe --always)-macos-15-x86_64" >> "$GITHUB_ENV"
-          echo "AARCH64_ARCHIVE_NAME=clap-validator-$(git describe --always)-macos-15-aarch64" >> "$GITHUB_ENV"
+          echo "X86_64_ARCHIVE_NAME=clap-validator-$(git describe --tags --always)-macos-15-x86_64" >> "$GITHUB_ENV"
+          echo "AARCH64_ARCHIVE_NAME=clap-validator-$(git describe --tags --always)-macos-15-aarch64" >> "$GITHUB_ENV"
 
       - name: Determine archive name for the universal binary
         run: |
-          echo "ARCHIVE_NAME=clap-validator-$(git describe --always)-macos-universal" >> "$GITHUB_ENV"
+          echo "ARCHIVE_NAME=clap-validator-$(git describe --tags --always)-macos-universal" >> "$GITHUB_ENV"
 
       - name: Download the previously built x86_64 binary
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v6
         with:
           name: ${{ env.X86_64_ARCHIVE_NAME }}
           path: binaries/x86_64
       - name: Download the previously built AArch64 binary
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v6
         with:
           name: ${{ env.AARCH64_ARCHIVE_NAME }}
           path: binaries/aarch64
@@ -127,9 +130,9 @@ jobs:
           rm binaries/aarch64/*.tar.gz
 
           lipo -create -output binaries/clap-validator binaries/x86_64/clap-validator binaries/aarch64/clap-validator
-          tar -caf "$ARCHIVE_NAME.tar.gz" binaries/clap-validator
+          tar -C binaries -caf "$ARCHIVE_NAME.tar.gz" clap-validator
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: ${{ env.ARCHIVE_NAME }}
           path: ${{ env.ARCHIVE_NAME }}.tar.gz
