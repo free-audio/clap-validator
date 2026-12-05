@@ -28,6 +28,7 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 - Fixed deadlock in preset discovery metadata receiver.
 - Fixed errorneous `param-set-events` test fail if no parameter actually got changes due to randomness.
 - Fixed preset discovery tests rejecting valid absolute paths on Windows.
+- Fill `bar_start` and `bar_number` on `clap_event_transport`.
   
 ## [0.4.1] - 2026-07-19
 

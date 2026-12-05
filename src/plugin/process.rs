@@ -144,7 +144,7 @@ impl<'a> ProcessScope<'a> {
 
         // clear input event queue and advance transport
         self.events_input.clear();
-        self.transport.advance(block_size as i64, self.sample_rate());
+        self.transport.advance(block_size as u64, self.sample_rate());
 
         // check output audio buffers for NaNs or infinities
         check_process_call_consistency(

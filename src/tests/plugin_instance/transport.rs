@@ -145,11 +145,11 @@ pub fn test_transport_fuzz_sample_accurate(library: &PluginLibrary, plugin_id: &
                         // save transport state at the start of the next block
                         if current_sample + interval >= BUFFER_SIZE {
                             transport_start = transport_state.clone();
-                            transport_start.advance((BUFFER_SIZE - current_sample) as i64, process.sample_rate());
+                            transport_start.advance((BUFFER_SIZE - current_sample) as u64, process.sample_rate());
                         }
 
                         // advance transport state to the event position, mutate it, and add the event
-                        transport_state.advance(interval as i64, process.sample_rate());
+                        transport_state.advance(interval as u64, process.sample_rate());
                         transport_fuzz.mutate(&mut prng, &mut transport_state);
 
                         // this will also send the event at current_sample == 0

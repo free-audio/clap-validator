@@ -32,6 +32,12 @@ pub struct TransportState {
 
     /// Current position in seconds. Sets [`CLAP_TRANSPORT_HAS_SECONDS_TIMELINE`] flag.
     pub position_seconds: Option<f64>,
+
+    /// Start position of the current bar, in beats.
+    pub bar_start: f64,
+
+    /// Number of the current bar + fractional progress
+    pub bar_number: f64,
 }
 
 impl TransportState {
@@ -50,13 +56,15 @@ impl TransportState {
             time_signature: Some((4, 4)),
             position_beats: Some(0.0),
             position_seconds: Some(0.0),
+            bar_start: 0.0,
+            bar_number: 0.0,
         }
     }
 
     /// Advance the transport state by the given number of samples at the specified sample rate.
-    pub fn advance(&mut self, samples: i64, sample_rate: f64) {
+    pub fn advance(&mut self, samples: u64, sample_rate: f64) {
         if let Some(sample_pos) = &mut self.sample_pos {
-            *sample_pos = sample_pos.saturating_add_signed(samples);
+            *sample_pos = sample_pos.saturating_add(samples);
         }
 
         if self.is_playing
@@ -74,7 +82,22 @@ impl TransportState {
                 && let Some(position_beats) = &mut self.position_beats
             {
                 // Integrate tempo over the sample block using the trapezoidal rule
-                *position_beats += (samples as f64 * (tempo_end + tempo_start) / 60.0 * 0.5) / sample_rate;
+                let beats_delta = (samples as f64 * (tempo_end + tempo_start) / 60.0 * 0.5) / sample_rate;
+                *position_beats += beats_delta;
+
+                // advance bar position as well
+                if let Some((tsig_num, tsig_denom)) = self.time_signature {
+                    let beats_per_bar = tsig_num as f64 * 4.0 / tsig_denom as f64;
+                    let bar_number = self.bar_number + beats_delta / beats_per_bar;
+
+                    // if we passed into a new bar, reset the bar position
+                    if bar_number.floor() != self.bar_number.floor() {
+                        self.bar_start = *position_beats - (bar_number - bar_number.floor()) * beats_per_bar;
+                    }
+
+                    // update the bar position
+                    self.bar_number = bar_number;
+                }
             }
         }
     }
@@ -116,8 +139,16 @@ impl TransportState {
             loop_end_beats: i64::MIN,
             loop_start_seconds: i64::MAX,
             loop_end_seconds: i64::MIN,
-            bar_start: 0,
-            bar_number: 0, // TODO: implement those 2
+            bar_start: if self.time_signature.is_some() && self.position_beats.is_some() {
+                (self.bar_start * CLAP_BEATTIME_FACTOR as f64).round() as i64
+            } else {
+                i64::MIN
+            },
+            bar_number: if self.time_signature.is_some() && self.position_beats.is_some() {
+                self.bar_number.floor() as i32
+            } else {
+                i32::MIN
+            },
             tsig_num: self.time_signature.map(|(n, _)| n).unwrap_or(u16::MAX),
             tsig_denom: self.time_signature.map(|(_, d)| d).unwrap_or(0),
         }
