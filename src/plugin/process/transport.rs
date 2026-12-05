@@ -33,7 +33,12 @@ pub struct TransportState {
     /// Current position in seconds. Sets [`CLAP_TRANSPORT_HAS_SECONDS_TIMELINE`] flag.
     pub position_seconds: Option<f64>,
 
-    /// Start of the current bar in beats. Advanced incrementally with [`Self::advance`].
+    /// Start of the current bar in beats.
+    ///
+    /// Kept in sync by [`Self::sync_bars`] from [`Self::advance`] and
+    /// [`Self::as_clap_transport`]. Forward motion advances bars with the
+    /// current time signature; a seek before `bar_start` recomputes from
+    /// beat 0 with the current signature (no signature history is stored).
     bar_start: f64,
 
     /// Current bar number. The bar at song position 0 is 0.
