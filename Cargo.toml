@@ -2,7 +2,8 @@
 members = [
     ".",
     "tests/clack-synth",
-    "tests/clack-effect", 
+    "tests/clack-effect",
+    "tests/clack-rate-refusal",
 ]
 
 [package]

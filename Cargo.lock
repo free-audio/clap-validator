@@ -123,6 +123,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "clack-rate-refusal"
+version = "0.1.0"
+dependencies = [
+ "clack-extensions",
+ "clack-plugin",
+]
+
+[[package]]
 name = "clack-synth"
 version = "0.1.0"
 dependencies = [

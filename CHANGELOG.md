@@ -16,6 +16,9 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Continue `process-varying-sample-rates` after a clean `activate() -> false` refusal,
+  list refused and successfully processed rates in the failure report, and still fail
+  the test when any rate was refused ([#57](https://github.com/free-audio/clap-validator/issues/57)).
 - Name CI archives from all git tags so inner tarballs match the release version.
 - Pack the macOS universal binary at the tarball root instead of under `binaries/`.
 - Emit a `ParamsClear` callback event from `clap_host_params::clear()`.
