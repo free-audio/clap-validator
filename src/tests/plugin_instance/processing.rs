@@ -337,6 +337,52 @@ pub fn test_process_note_out_of_place(
     Ok(TestStatus::Success { details: None })
 }
 
+/// Matches [`Plugin::activate`] when the plugin cleanly declines activation.
+const ACTIVATE_RETURNED_FALSE: &str = "'clap_plugin::activate()' returned false.";
+
+/// True when `err` is (or wraps) a clean `activate() -> false` refusal.
+fn is_activate_refused(err: &anyhow::Error) -> bool {
+    err.chain()
+        .any(|cause| cause.to_string().contains(ACTIVATE_RETURNED_FALSE))
+}
+
+fn format_sample_rate_hz(rate: f64) -> String {
+    format!("{rate:.4} Hz")
+}
+
+/// Verdict for the sample-rate sweep after walking every probe rate.
+///
+/// Clean activation refusals keep the default fail verdict, but the report lists every
+/// refused and successfully processed rate so later in-range rates are not silently dropped.
+fn sample_rate_sweep_status(processed: &[f64], refused: &[f64]) -> TestStatus {
+    if refused.is_empty() {
+        return TestStatus::Success { details: None };
+    }
+
+    let refused_list = refused
+        .iter()
+        .copied()
+        .map(format_sample_rate_hz)
+        .collect::<Vec<_>>()
+        .join(", ");
+    let processed_list = if processed.is_empty() {
+        String::from("none")
+    } else {
+        processed
+            .iter()
+            .copied()
+            .map(format_sample_rate_hz)
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+
+    TestStatus::Failed {
+        details: Some(format!(
+            "Plugin refused activation at sample rate(s) {refused_list}. Successfully processed: {processed_list}. The sweep continued after each clean activation refusal."
+        )),
+    }
+}
+
 /// The test for `PluginTestCase::ProcessVaryingSampleRates`.
 pub fn test_process_varying_sample_rates(library: &PluginLibrary, plugin_id: &str) -> Result<TestStatus> {
     const SAMPLE_RATES: &[f64] = &[
@@ -366,30 +412,39 @@ pub fn test_process_varying_sample_rates(library: &PluginLibrary, plugin_id: &st
         .unwrap_or_default();
 
     let mut audio_buffers = AudioBuffers::new_out_of_place_f32(&audio_ports_config, BUFFER_SIZE);
+    let mut processed = Vec::new();
+    let mut refused = Vec::new();
 
     for &sample_rate in SAMPLE_RATES {
         let _span = Span::begin("SampleRate", record! { sample_rate: sample_rate });
 
-        plugin
-            .on_audio_thread(|plugin| -> Result<()> {
-                let mut note_rng = NoteGenerator::new(&note_ports_config).with_sample_offset_range(-4..=64);
-                let mut process = ProcessScope::with_config(&plugin, &mut audio_buffers, sample_rate, 1)?;
+        let result = plugin.on_audio_thread(|plugin| -> Result<()> {
+            let mut note_rng = NoteGenerator::new(&note_ports_config).with_sample_offset_range(-4..=64);
+            let mut process = ProcessScope::with_config(&plugin, &mut audio_buffers, sample_rate, 1)?;
 
-                for _ in 0..5 {
-                    plugin.poll_callback();
-                    process.audio_buffers().fill_white_noise(&mut prng);
-                    process.add_events(note_rng.generate_events(&mut prng, BUFFER_SIZE));
-                    process.run()?;
-                }
+            for _ in 0..5 {
+                plugin.poll_callback();
+                process.audio_buffers().fill_white_noise(&mut prng);
+                process.add_events(note_rng.generate_events(&mut prng, BUFFER_SIZE));
+                process.run()?;
+            }
 
-                Ok(())
-            })
-            .with_context(|| format!("Error while processing with {:.2}hz sample rate", sample_rate))?;
+            Ok(())
+        });
+
+        match result {
+            Ok(()) => processed.push(sample_rate),
+            Err(err) if is_activate_refused(&err) => refused.push(sample_rate),
+            Err(err) => {
+                return Err(err)
+                    .with_context(|| format!("Error while processing with {:.2}hz sample rate", sample_rate));
+            }
+        }
     }
 
     plugin.poll_callback(|_| Ok(()))?;
 
-    Ok(TestStatus::Success { details: None })
+    Ok(sample_rate_sweep_status(&processed, &refused))
 }
 
 /// The test for `PluginTestCase::ProcessVaryingBlockSizes`.
@@ -790,4 +845,71 @@ pub fn test_process_reset_reactivate(library: &PluginLibrary, plugin_id: &str) -
     plugin.poll_callback(|_| Ok(()))?;
 
     Ok(result)
+}
+
+#[cfg(test)]
+mod sample_rate_sweep_tests {
+    use super::{is_activate_refused, sample_rate_sweep_status};
+    use crate::tests::TestStatus;
+    use anyhow::anyhow;
+
+    #[test]
+    fn detects_clean_activate_refusal() {
+        let err = anyhow!("'clap_plugin::activate()' returned false.");
+        assert!(is_activate_refused(&err));
+
+        let wrapped = err.context("Error while processing with 384000.00hz sample rate");
+        assert!(is_activate_refused(&wrapped));
+    }
+
+    #[test]
+    fn ignores_unrelated_process_errors() {
+        let err = anyhow!("NaN in output channel 0");
+        assert!(!is_activate_refused(&err));
+    }
+
+    #[test]
+    fn all_accepted_is_success() {
+        let status = sample_rate_sweep_status(&[48000.0, 96000.0], &[]);
+        match status {
+            TestStatus::Success { details: None } => {}
+            TestStatus::Success { details: Some(d) } => panic!("unexpected success details: {d}"),
+            TestStatus::Failed { details } => panic!("unexpected failed: {details:?}"),
+            TestStatus::Skipped { details } => panic!("unexpected skipped: {details:?}"),
+            TestStatus::Warning { details } => panic!("unexpected warning: {details:?}"),
+            TestStatus::Crashed { details } => panic!("unexpected crashed: {details}"),
+        }
+    }
+
+    #[test]
+    fn continues_report_lists_refused_and_later_processed_rates() {
+        // Mirrors #57: refuse 384 kHz, still process later fractional rates in-range for many plugins.
+        let processed = [8000.0, 48000.0, 192000.0, 12345.678, 45678.901, 123456.78];
+        let refused = [384000.0, 768000.0, 1234.5678];
+        let status = sample_rate_sweep_status(&processed, &refused);
+
+        let TestStatus::Failed { details: Some(details) } = status else {
+            panic!("expected Failed with details, got something else");
+        };
+
+        assert!(details.contains("384000.0000 Hz"), "missing refused 384k: {details}");
+        assert!(details.contains("768000.0000 Hz"), "missing refused 768k: {details}");
+        assert!(details.contains("1234.5678 Hz"), "missing refused 1.2k: {details}");
+        assert!(
+            details.contains("12345.6780 Hz"),
+            "missing later processed rate: {details}"
+        );
+        assert!(
+            details.contains("45678.9010 Hz"),
+            "missing later processed rate: {details}"
+        );
+        assert!(
+            details.contains("123456.7800 Hz"),
+            "missing later processed rate: {details}"
+        );
+        assert!(
+            details.contains("Successfully processed:"),
+            "missing processed summary: {details}"
+        );
+    }
 }

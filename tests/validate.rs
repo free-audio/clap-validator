@@ -8,6 +8,58 @@ fn validate_clack_synth() {
     validate("clack-synth", TestType::ValidateOk);
 }
 
+/// Regression for free-audio/clap-validator#57: decline one mid-list rate, still process later rates.
+#[test]
+fn process_varying_sample_rates_continues_after_refusal() {
+    let plugin_path = build_plugin("clack-rate-refusal");
+
+    let output = std::process::Command::new("cargo")
+        .args([
+            "run",
+            "--package",
+            "clap-validator",
+            "--",
+            "validate",
+            "--in-process",
+            "--json",
+            "--include",
+            "^process-varying-sample-rates$",
+            &plugin_path,
+        ])
+        .output()
+        .unwrap();
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !output.status.success(),
+        "expected failed validation after 384 kHz refusal\nstdout:\n{stdout}\nstderr:\n{stderr}"
+    );
+
+    // JSON report body (no serde_json in integration tests — match the detail strings).
+    assert!(
+        stdout.contains("\"code\": \"failed\"") || stdout.contains("\"code\":\"failed\""),
+        "expected failed status in JSON report\nstdout:\n{stdout}\nstderr:\n{stderr}"
+    );
+    assert!(
+        stdout.contains("384000.0000 Hz"),
+        "expected refused 384 kHz in details\nstdout:\n{stdout}"
+    );
+    // Later sweep rates after 384 kHz must still have been processed (the #57 gap).
+    assert!(
+        stdout.contains("12345.6780 Hz"),
+        "expected later processed rate 12345.678 Hz (sweep continued)\nstdout:\n{stdout}"
+    );
+    assert!(
+        stdout.contains("45678.9010 Hz"),
+        "expected later processed rate 45678.901 Hz (sweep continued)\nstdout:\n{stdout}"
+    );
+    assert!(
+        stdout.contains("123456.7800 Hz"),
+        "expected later processed rate 123456.78 Hz (sweep continued)\nstdout:\n{stdout}"
+    );
+}
+
 #[test]
 fn fuzz_clack_effect() {
     validate("clack-effect", TestType::Fuzz);
@@ -25,8 +77,7 @@ enum TestType {
     Fuzz,
 }
 
-/// Runs the validator on the specified package and checks that it behaves as expected.
-fn validate(package: &str, test: TestType) {
+fn build_plugin(package: &str) -> String {
     use std::fs::{copy, create_dir_all, write};
     use std::process::{Command, Stdio};
 
@@ -49,7 +100,7 @@ fn validate(package: &str, test: TestType) {
         panic!("Unsupported operating system");
     };
 
-    let plugin_path = if cfg!(target_os = "macos") {
+    if cfg!(target_os = "macos") {
         let target_out = format!("target/debug/{}.clap", package);
 
         create_dir_all(format!("{}/Contents/MacOS", target_out)).unwrap();
@@ -81,7 +132,14 @@ fn validate(package: &str, test: TestType) {
         target_out
     } else {
         dylib_path
-    };
+    }
+}
+
+/// Runs the validator on the specified package and checks that it behaves as expected.
+fn validate(package: &str, test: TestType) {
+    use std::process::{Command, Stdio};
+
+    let plugin_path = build_plugin(package);
 
     match test {
         TestType::ValidateOk | TestType::ValidateFail => {

@@ -148,8 +148,9 @@ impl PluginInstanceTestCase {
             Self::ProcessVaryingSampleRates => String::from(
                 "Processes random audio and random note events through the plugin with its default parameter values \
                  while trying different sample rates ranging from 1kHz to 768kHz, including fractional rates, and \
-                 tests whether the output does not contain any non-finite or subnormal values. Uses out-of-place \
-                 audio processing.",
+                 tests whether the output does not contain any non-finite or subnormal values. Clean activation \
+                 refusals are recorded and the sweep continues; any refusal still fails the test and the report \
+                 lists refused and successfully processed rates. Uses out-of-place audio processing.",
             ),
             Self::ProcessVaryingBlockSizes => String::from(
                 "Processes random audio and random note events through the plugin with its default parameter values \
